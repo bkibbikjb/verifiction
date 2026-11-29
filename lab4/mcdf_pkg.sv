@@ -11,12 +11,13 @@ package mcdf_pkg;
   typedef struct packed {
     bit[2:0] len;
     bit[1:0] prio;
-    bit en;
-    bit[7:0] avail;
+    bit en; 
+    bit[7:0] avail;  // the margin of the fifo
   } mcdf_reg_t;
 
   typedef enum {RW_LEN, RW_PRIO, RW_EN, RD_AVAIL} mcdf_field_t;
 
+  // Reference Model, software model to predict expected MCDF outputs.
   class mcdf_refmod;
     local virtual mcdf_intf intf;
     local string name;
@@ -63,6 +64,7 @@ package mcdf_pkg;
         this.in_mbs[id].peek(it);
         ot = new();
         len = this.get_field_value(id, RW_LEN);
+        // expected package length
         ot.length = len > 3 ? 32 : 4 << len;
         ot.data = new[ot.length];
         ot.ch_id = id;
@@ -393,4 +395,109 @@ package mcdf_pkg;
     endtask
   endclass
 
+ class mcdf_reg_write_read_test extends mcdf_base_test;
+    function new(string name = "mcdf_reg_write_read_test");
+        super.new(name);
+    endfunction
+
+    task do_reg();
+        bit[7:0] rw_addrs[3] = '{`SLV0_RW_ADDR, `SLV1_RW_ADDR, `SLV2_RW_ADDR};
+        bit[7:0] r_addrs[3]  = '{`SLV0_R_ADDR, `SLV1_R_ADD, `SLV2_R_ADD};
+        bit[31:0] wr_vals[2] = '{32'h0000_002A, 32'h0000_0015}; // test data
+        bit[31:0] rd_val;
+
+        // 1. verify RW control register reset values (len=0, prio=3, en=1 -> 000_11_1-> 0x07)
+        foreach(rw_addrs[i]) begin
+            this.read_reg(rw_addr[i],rd_val);
+            // form mcdf_refmod::do_reset()
+            void'(this.diff_value(32'h0000_0007, rd_val, $sformatf("SLV%0d_RW_RST",i)));
+        end 
+         
+        // 2. Verify RO status registers reset dafault values(avail=0x20)
+        foreach(r_addrs[i]) begin
+            this.read_reg(r_addrs[i], rd_val);
+            void'(this.diff_value(32'h0000_0020, rd_val, $sformatf("SLV%0d_R_RST",i)));
+        end
+
+        // 3. Test write and readback on all RW control registers
+        foreach(rw_addrs[i]) begin
+            foreach(wr_vals[j]) begin
+                this.write_reg(rw_addr[i], wr_vals[j]);
+                this.read_reg(rw_addr[i], rd_val);
+                void'(this.diff_value(wr_val[j], rd_val, $sformatf("SLV%0d_WR_RD_%0d",i,j)));
+            end
+        end
+    endtask
+ endclass
+
+ class mcdf_reg_illegal_access_test;
+    function new(string name = "mcdf_reg_illegal_access_test");
+        super.new(name);
+    endfunction
+
+    task do_reg();
+        bit[7:0] rw_addrs[3]  = '{`SLV0_RW_ADDR, `SLV0_RW_ADDR, `SLV0_RW_ADDR};
+        bit[7:0] r_addrs[3]   = '{`SLV0_R_ADDR, `SLV1_R_ADD, `SLV2_R_ADD};
+        bit[7:0] illegal_addrs[2]   = '{8'h20, 8'h30};
+        bit[31:0] wr_val, rd_val;
+
+        // 1. Write 1s to reserved bits [31:6] fo control registers. 
+        // Expected: reserved bits remain 0, only valid bits [5:0] are updataed.
+        wr_val = 32'hFFFF_FFFF;
+        foreach(rw_addrs[i]) begin
+            this.write_reg(rw_addr[i], wr_val);
+            this.read_reg(rw_addr[i], rd_val);
+            void'(this.diff_value(32'h0000_003F, rd_val, $sformatf("SLV%0d_RW_reserved",i)));
+        end
+
+        // 2.Attempt to write to RO status registers.
+        // Expected: write is ignored, value remains reset default 0x20.
+        wr_val = 32'h1234_5678;
+        foreach(r_addrs[i]) begin
+            this.write_reg(r_addrs[i], wr_val);
+            this.read_reg(r_addrs[i], rd_val);
+            void'(this.diff_value(32'h0000_0020, rd_val, $sformatf("SLV%0d_RO_write",i)));
+        end
+
+        // 3.Read and write illegal registers addresses.
+        // Expected: readback is 0 and does not corrupt DUT.
+        wr_val = 32'hDEAD_BEEF;
+        foreach(illegal_adds[i]) begin
+            this.write_reg(illegal_addrs[i], wr_val);
+            this.read_reg(illegal_addrs[i], rd_val);
+            void'(this.diff_value(32'h0000_0000, rd_val, $sformatf("ILLEGAL_ADDR_%2x",i));
+        end
+
+        // 4.Restore normal configuration for subsequent data transfer check.
+        // slv0: len=8,  prio=0, en=1;
+        // slv1: len=16, prio=1, en=1;
+        // slv2: len=32, prio=2, en=1;
+        this.write_reg(`SLV_V0_RW_ADDR, (1<<3)+(0<<1)+1);
+        this.write_reg(`SLV_V1_RW_ADDR, (2<<3)+(1<<1)+1);
+        this.write_reg(`SLV_V2_RW_ADDR, (3<<3)+(2<<1)+1);
+
+        this.idle_reg();
+    endtask
+
+    // Configure formatter and send normal data to verify MCDF still works properly.
+    task do_formatter();
+        void'(fmt_gen.randomize() with{fifo == LONG_FIFO; bandwidth == HIGH_WIDTH;});
+        fmt_gen.start();
+    endtask
+
+    task do_data;
+        void'(chnl_gens[0].randomize() with{ntrans==10; ch_id==0; data_nidles==0;
+        pkt_nidles==1; data_size==8});
+        void'(chnl_gens[1].randomize() with{ntrans==10; ch_id==1; data_nidles==1;
+        pkt_nidles==4; data_size==16});
+        void'(chnl_gens[2].randomize() with{ntrans==10; ch_id==2; data_nidles==2;
+        pkt_nidles==8; data_size==32});
+        fork
+            chnl_gens[0].start();
+            chnl_gens[1].start();
+            chnl_gens[2].start();
+        join
+        #10us;
+    endtask
+ endclass
 endpackage

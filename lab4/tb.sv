@@ -74,7 +74,7 @@ module tb;
     ,.rstn_i      (rstn               )
     ,.cmd_i       (reg_if.cmd         )
     ,.cmd_addr_i  (reg_if.cmd_addr    )
-    ,.cmd_data_i  (reg_if.cmd_data_m2s)// i is TB to DUT
+    ,.cmd_data_i  (reg_if.cmd_data_m2s)
     ,.cmd_data_o  (reg_if.cmd_data_s2m)
     ,.ch0_data_i  (chnl0_if.ch_data   )
     ,.ch0_vld_i   (chnl0_if.ch_valid  )
@@ -124,12 +124,17 @@ module tb;
   mcdf_intf mcdf_if(.*);
 
   mcdf_data_consistence_basic_test t1;
+  // newly increased
+  mcdf_data_reg_write_read_test t2;
+  mddf_reg_illegal_access_test t3;
   mcdf_base_test tests[string];
   string name;
 
   initial begin
     t1 = new();
+    t2 = new();
     tests["mcdf_data_consistence_basic_test"] = t1;
+    tests["mcdf_data_reg_write_read_test"] = t2;
     if($value$plusargs("TESTNAME=%s", name)) begin
       if(tests.exists(name)) begin
         tests[name].set_interface(chnl0_if, chnl1_if, chnl2_if, reg_if, fmt_if, mcdf_if);
