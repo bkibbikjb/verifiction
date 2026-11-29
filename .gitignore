@@ -1,0 +1,21 @@
+# QuestaSim / ModelSim 仿真编译与输出文件
+**/work/
+*.wlf
+*.log
+*.vstf
+*.vcd
+*.fsdb
+modelsim.ini
+transcript
+
+# 编辑器备份与本地工具配置
+*.bak
+.claude/
+
+# 非代码大文件与压缩包（如需同步实验 PDF 文档，可删除下面对应行）
+*.pdf
+*.7z
+*.zip
+*.rar
+*.docx
+*.vsdx
