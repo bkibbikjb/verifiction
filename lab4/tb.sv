@@ -125,16 +125,23 @@ module tb;
 
   mcdf_data_consistence_basic_test t1;
   // newly increased
-  mcdf_data_reg_write_read_test t2;
-  mddf_reg_illegal_access_test t3;
+  mcdf_reg_write_read_test t2;
+  mcdf_reg_illegal_access_test t3;
+  mcdf_channel_disable_test t4;
+
   mcdf_base_test tests[string];
   string name;
 
   initial begin
     t1 = new();
     t2 = new();
+    t3 = new();
+    t4 = new();
     tests["mcdf_data_consistence_basic_test"] = t1;
-    tests["mcdf_data_reg_write_read_test"] = t2;
+    tests["mcdf_reg_write_read_test"] = t2;
+    tests["mcdf_reg_illegal_access_test"] = t3;
+    tests["mcdf_channel_disable_test"] = t4;
+
     if($value$plusargs("TESTNAME=%s", name)) begin
       if(tests.exists(name)) begin
         tests[name].set_interface(chnl0_if, chnl1_if, chnl2_if, reg_if, fmt_if, mcdf_if);

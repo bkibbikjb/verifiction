@@ -402,13 +402,13 @@ package mcdf_pkg;
 
     task do_reg();
         bit[7:0] rw_addrs[3] = '{`SLV0_RW_ADDR, `SLV1_RW_ADDR, `SLV2_RW_ADDR};
-        bit[7:0] r_addrs[3]  = '{`SLV0_R_ADDR, `SLV1_R_ADD, `SLV2_R_ADD};
+        bit[7:0] r_addrs[3]  = '{`SLV0_R_ADDR, `SLV1_R_ADDR, `SLV2_R_ADDR};
         bit[31:0] wr_vals[2] = '{32'h0000_002A, 32'h0000_0015}; // test data
         bit[31:0] rd_val;
 
         // 1. verify RW control register reset values (len=0, prio=3, en=1 -> 000_11_1-> 0x07)
         foreach(rw_addrs[i]) begin
-            this.read_reg(rw_addr[i],rd_val);
+            this.read_reg(rw_addrs[i],rd_val);
             // form mcdf_refmod::do_reset()
             void'(this.diff_value(32'h0000_0007, rd_val, $sformatf("SLV%0d_RW_RST",i)));
         end 
@@ -422,22 +422,22 @@ package mcdf_pkg;
         // 3. Test write and readback on all RW control registers
         foreach(rw_addrs[i]) begin
             foreach(wr_vals[j]) begin
-                this.write_reg(rw_addr[i], wr_vals[j]);
-                this.read_reg(rw_addr[i], rd_val);
-                void'(this.diff_value(wr_val[j], rd_val, $sformatf("SLV%0d_WR_RD_%0d",i,j)));
+                this.write_reg(rw_addrs[i], wr_vals[j]);
+                this.read_reg(rw_addrs[i], rd_val);
+                void'(this.diff_value(wr_vals[j], rd_val, $sformatf("SLV%0d_WR_RD_%0d",i,j)));
             end
         end
     endtask
  endclass
 
- class mcdf_reg_illegal_access_test;
+ class mcdf_reg_illegal_access_test extends mcdf_base_test;
     function new(string name = "mcdf_reg_illegal_access_test");
         super.new(name);
     endfunction
 
     task do_reg();
-        bit[7:0] rw_addrs[3]  = '{`SLV0_RW_ADDR, `SLV0_RW_ADDR, `SLV0_RW_ADDR};
-        bit[7:0] r_addrs[3]   = '{`SLV0_R_ADDR, `SLV1_R_ADD, `SLV2_R_ADD};
+        bit[7:0] rw_addrs[3]  = '{`SLV0_RW_ADDR, `SLV1_RW_ADDR, `SLV2_RW_ADDR};
+        bit[7:0] r_addrs[3]   = '{`SLV0_R_ADDR, `SLV1_R_ADDR, `SLV2_R_ADDR};
         bit[7:0] illegal_addrs[2]   = '{8'h20, 8'h30};
         bit[31:0] wr_val, rd_val;
 
@@ -445,8 +445,8 @@ package mcdf_pkg;
         // Expected: reserved bits remain 0, only valid bits [5:0] are updataed.
         wr_val = 32'hFFFF_FFFF;
         foreach(rw_addrs[i]) begin
-            this.write_reg(rw_addr[i], wr_val);
-            this.read_reg(rw_addr[i], rd_val);
+            this.write_reg(rw_addrs[i], wr_val);
+            this.read_reg(rw_addrs[i], rd_val);
             void'(this.diff_value(32'h0000_003F, rd_val, $sformatf("SLV%0d_RW_reserved",i)));
         end
 
@@ -459,22 +459,23 @@ package mcdf_pkg;
             void'(this.diff_value(32'h0000_0020, rd_val, $sformatf("SLV%0d_RO_write",i)));
         end
 
+
         // 3.Read and write illegal registers addresses.
         // Expected: readback is 0 and does not corrupt DUT.
         wr_val = 32'hDEAD_BEEF;
-        foreach(illegal_adds[i]) begin
+        foreach(illegal_addrs[i]) begin
             this.write_reg(illegal_addrs[i], wr_val);
             this.read_reg(illegal_addrs[i], rd_val);
-            void'(this.diff_value(32'h0000_0000, rd_val, $sformatf("ILLEGAL_ADDR_%2x",i));
+            void'(this.diff_value(32'h0000_0000, rd_val, $sformatf("ILLEGAL_ADDR_%2x",i)));
         end
 
         // 4.Restore normal configuration for subsequent data transfer check.
         // slv0: len=8,  prio=0, en=1;
         // slv1: len=16, prio=1, en=1;
         // slv2: len=32, prio=2, en=1;
-        this.write_reg(`SLV_V0_RW_ADDR, (1<<3)+(0<<1)+1);
-        this.write_reg(`SLV_V1_RW_ADDR, (2<<3)+(1<<1)+1);
-        this.write_reg(`SLV_V2_RW_ADDR, (3<<3)+(2<<1)+1);
+        this.write_reg(`SLV0_RW_ADDR, (1<<3)+(0<<1)+1);
+        this.write_reg(`SLV1_RW_ADDR, (2<<3)+(1<<1)+1);
+        this.write_reg(`SLV2_RW_ADDR, (3<<3)+(2<<1)+1);
 
         this.idle_reg();
     endtask
@@ -486,12 +487,9 @@ package mcdf_pkg;
     endtask
 
     task do_data;
-        void'(chnl_gens[0].randomize() with{ntrans==10; ch_id==0; data_nidles==0;
-        pkt_nidles==1; data_size==8});
-        void'(chnl_gens[1].randomize() with{ntrans==10; ch_id==1; data_nidles==1;
-        pkt_nidles==4; data_size==16});
-        void'(chnl_gens[2].randomize() with{ntrans==10; ch_id==2; data_nidles==2;
-        pkt_nidles==8; data_size==32});
+        void'(chnl_gens[0].randomize() with{ntrans==10; ch_id==0; data_nidles==0;pkt_nidles==1; data_size==8;});
+        void'(chnl_gens[1].randomize() with{ntrans==10; ch_id==1; data_nidles==1;pkt_nidles==4; data_size==16;});
+        void'(chnl_gens[2].randomize() with{ntrans==10; ch_id==2; data_nidles==2;pkt_nidles==8; data_size==32;});
         fork
             chnl_gens[0].start();
             chnl_gens[1].start();
@@ -499,5 +497,81 @@ package mcdf_pkg;
         join
         #10us;
     endtask
+ endclass
+
+ class mcdf_channel_disable_test extends mcdf_base_test;
+  function new(string name = "mcdf_channel_disable_test");
+    super.new(name);
+  endfunction
+
+  task do_reg();
+    bit[31:0] wr_val, rd_val;
+
+    // slv0 with len=8, prio=0, en=0;
+    wr_val = (1<<3)+(0<<1)+0;
+    this.write_reg(`SLV0_RW_ADDR, wr_val);
+    this.read_reg(`SLV0_RW_ADDR, rd_val);
+    void'(this.diff_value(wr_val, rd_val, "SLV0_WR_REG"));
+
+    // slv1
+    wr_val = (2<<3)+(1<<1)+0;
+    this.write_reg(`SLV1_RW_ADDR, wr_val);
+    this.read_reg(`SLV1_RW_ADDR, rd_val);
+    void'(this.diff_value(wr_val, rd_val, "SLV1_WR_REG"));
+
+    // slv2
+    wr_val = (3<<3)+(2<<1)+0;
+    this.write_reg(`SLV2_RW_ADDR, wr_val);
+    this.read_reg(`SLV2_RW_ADDR, rd_val);
+    void'(this.diff_value(wr_val, rd_val, "SLV2_WR_REG"));
+
+    this.idle_reg();
+  endtask
+
+  task do_formatter();
+    void'(fmt_gen.randomize() with {fifo == LONG_FIFO; bandwidth == HIGH_WIDTH;});
+    fmt_gen.start();
+  endtask
+
+  task do_data();
+    bit[31:0] rd_val, wr_val;
+    void'(chnl_gens[0].randomize() with{ntrans==100;ch_id==0;data_nidles==0;pkt_nidles==1;data_size==8;});
+    void'(chnl_gens[1].randomize() with{ntrans==100;ch_id==1;data_nidles==1;pkt_nidles==4;data_size==16;});
+    void'(chnl_gens[2].randomize() with{ntrans==100;ch_id==2;data_nidles==2;pkt_nidles==8;data_size==32;});
+    fork
+        chnl_gens[0].start();
+        chnl_gens[1].start();
+        chnl_gens[2].start();    
+        begin
+            #1us;
+            this.read_reg(`SLV0_R_ADDR, rd_val);
+            void'(this.diff_value(32'h0000_0020, rd_val, "SLV0_R_fifo"));
+            this.read_reg(`SLV1_R_ADDR, rd_val);
+            void'(this.diff_value(32'h0000_0020, rd_val, "SLV1_R_fifo"));
+            this.read_reg(`SLV2_R_ADDR, rd_val);
+            void'(this.diff_value(32'h0000_0020, rd_val, "SLV2_R_fifo"));
+
+            // open the channels   
+            wr_val = (1<<3)+(0<<1)+1;
+            this.write_reg(`SLV0_RW_ADDR, wr_val);
+            this.read_reg(`SLV0_RW_ADDR, rd_val);
+            void'(this.diff_value(wr_val, rd_val, "SLV0_WR_REG"));
+
+            wr_val = (2<<3)+(1<<1)+1;
+            this.write_reg(`SLV1_RW_ADDR, wr_val);
+            this.read_reg(`SLV1_RW_ADDR, rd_val);
+            void'(this.diff_value(wr_val, rd_val, "SLV1_WR_REG"));
+
+            wr_val = (3<<3)+(2<<1)+1;
+            this.write_reg(`SLV2_RW_ADDR, wr_val);
+            this.read_reg(`SLV2_RW_ADDR, rd_val);
+            void'(this.diff_value(wr_val, rd_val, "SLV2_WR_REG"));
+
+            this.idle_reg();
+        end 
+    join
+    #10us;
+
+  endtask
  endclass
 endpackage
