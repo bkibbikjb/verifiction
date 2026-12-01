@@ -128,6 +128,9 @@ module tb;
   mcdf_reg_write_read_test t2;
   mcdf_reg_illegal_access_test t3;
   mcdf_channel_disable_test t4;
+  mcdf_arbiter_priority_test t5;
+  mcdf_formatter_length_test t6;
+  mcdf_formatter_grant_test t7;
 
   mcdf_base_test tests[string];
   string name;
@@ -137,10 +140,16 @@ module tb;
     t2 = new();
     t3 = new();
     t4 = new();
+    t5 = new();
+    t6 = new();
+    t7 = new();
     tests["mcdf_data_consistence_basic_test"] = t1;
     tests["mcdf_reg_write_read_test"] = t2;
     tests["mcdf_reg_illegal_access_test"] = t3;
     tests["mcdf_channel_disable_test"] = t4;
+    tests["mcdf_arbiter_priority_test"] = t5;
+    tests["mcdf_formatter_length_test"] = t6;
+    tests["mcdf_formatter_grant_test"] = t7;
 
     if($value$plusargs("TESTNAME=%s", name)) begin
       if(tests.exists(name)) begin

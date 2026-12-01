@@ -240,6 +240,7 @@ package mcdf_pkg;
     fmt_generator fmt_gen;
     mcdf_env env;
     protected string name;
+    protected virtual fmt_intf fmt_vif;
 
     function new(string name = "mcdf_base_test");
       this.name = name;
@@ -312,6 +313,8 @@ package mcdf_pkg;
       this.env.reg_agt.set_interface(reg_vif);
       this.env.fmt_agt.set_interface(fmt_vif);
       this.env.chker.set_interface(mcdf_vif);
+
+      this.fmt_vif = fmt_vif;
     endfunction
 
     virtual function bit diff_value(int val1, int val2, string id = "value_compare");
@@ -573,5 +576,193 @@ package mcdf_pkg;
     #10us;
 
   endtask
+ endclass
+
+ class mcdf_arbiter_priority_test extends mcdf_base_test;
+    function new(string name="mcdf_arbiter_priority_test");
+        super.new(name);
+    endfunction
+
+    task do_reg();
+        bit[31:0] wr_val, rd_val;
+        //chnl0
+        wr_val = (1<<3)+(2<<1)+1;
+        this.write_reg(`SLV0_RW_ADDR, wr_val);
+        this.read_reg(`SLV0_RW_ADDR, rd_val);
+        void'(this.diff_value(wr_val, rd_val, "SLV0_WR_priority"));
+        //chnl1
+        wr_val = (1<<3)+(1<<1)+1;
+        this.write_reg(`SLV1_RW_ADDR, wr_val);
+        this.read_reg(`SLV1_RW_ADDR, rd_val);
+        void'(this.diff_value(wr_val, rd_val, "SLV1_WR_priority"));
+        //chnl2
+        wr_val = (1<<3)+(0<<1)+1;
+        this.write_reg(`SLV2_RW_ADDR, wr_val);
+        this.read_reg(`SLV2_RW_ADDR, rd_val);
+        void'(this.diff_value(wr_val, rd_val, "SLV2_WR_priority"));
+
+        this.idle_reg();
+    endtask
+
+    task do_formatter();
+        void'(fmt_gen.randomize() with {fifo == LONG_FIFO; bandwidth == HIGH_WIDTH;});
+        fmt_gen.start();
+    endtask
+
+    task do_data();
+        bit[31:0] rd_val, wr_val;
+        void'(chnl_gens[0].randomize() with{ntrans==50;ch_id==0;data_nidles==0;pkt_nidles==1;data_size==8;});
+        void'(chnl_gens[1].randomize() with{ntrans==50;ch_id==1;data_nidles==0;pkt_nidles==1;data_size==8;});
+        void'(chnl_gens[2].randomize() with{ntrans==50;ch_id==2;data_nidles==0;pkt_nidles==1;data_size==8;});
+
+        fork
+            chnl_gens[0].start();
+            chnl_gens[1].start();
+            chnl_gens[2].start();    
+        join
+        #10us;
+
+        wr_val = (1<<3)+(0<<1)+1;
+        this.write_reg(`SLV0_RW_ADDR, wr_val);
+        this.read_reg(`SLV0_RW_ADDR, rd_val);
+        void'(this.diff_value(wr_val, rd_val, "SLV0_WR_priority"));
+
+        wr_val = (1<<3)+(0<<1)+1;
+        this.write_reg(`SLV1_RW_ADDR, wr_val);
+        this.read_reg(`SLV1_RW_ADDR, rd_val);
+        void'(this.diff_value(wr_val, rd_val, "SLV1_WR_priority"));
+
+        wr_val = (1<<3)+(0<<1)+1;
+        this.write_reg(`SLV2_RW_ADDR, wr_val);
+        this.read_reg(`SLV2_RW_ADDR, rd_val);
+        void'(this.diff_value(wr_val, rd_val, "SLV2_WR_priority"));
+
+        this.idle_reg();
+        fork
+            chnl_gens[0].start();
+            chnl_gens[1].start();
+            chnl_gens[2].start();
+        join
+        #10us;
+    endtask
+ endclass
+
+ class mcdf_formatter_length_test extends mcdf_base_test;
+    rand bit[2:0] chnl_len[3];
+    rand int pkt_len[3];
+
+    function new(string name = "mcdf_formatter_length_test");
+        super.new(name);
+    endfunction
+
+    task do_reg();
+        bit[31:0] wr_val, rd_val;
+        foreach(chnl_len[i]) begin
+            chnl_len[i] = $urandom_range(0,7);
+            pkt_len[i] = (chnl_len[i] >3) ? 32 : (4<<chnl_len[i]);
+        end
+
+        wr_val = (chnl_len[0]<<3)+(0<<1)+1;
+        this.write_reg(`SLV0_RW_ADDR, wr_val);
+        this.read_reg(`SLV0_RW_ADDR, rd_val);
+        void'(this.diff_value(wr_val, rd_val, "SLV0_WR_formatter_length"));
+
+        wr_val = (chnl_len[1]<<3)+(1<<1)+1;
+        this.write_reg(`SLV1_RW_ADDR, wr_val);
+        this.read_reg(`SLV1_RW_ADDR, rd_val);
+        void'(this.diff_value(wr_val, rd_val, "SLV1_WR_formatter_length"));
+
+        wr_val = (chnl_len[2]<<3)+(2<<1)+1;
+        this.write_reg(`SLV2_RW_ADDR, wr_val);
+        this.read_reg(`SLV2_RW_ADDR, rd_val);
+        void'(this.diff_value(wr_val, rd_val, "SLV2_WR_formatter_length"));
+
+        this.idle_reg();
+    endtask
+
+    task do_formatter();
+        void'(fmt_gen.randomize() with{fifo == LONG_FIFO; bandwidth == HIGH_WIDTH;});
+        fmt_gen.start();
+    endtask
+
+    task do_data();
+        bit[31:0] wr_val, rd_val;
+        void'(chnl_gens[0].randomize() with{ntrans==50; ch_id==0; data_nidles==0; pkt_nidles==1; data_size==pkt_len[0];});
+        void'(chnl_gens[1].randomize() with{ntrans==50; ch_id==1; data_nidles==0; pkt_nidles==1; data_size==pkt_len[1];});
+        void'(chnl_gens[2].randomize() with{ntrans==50; ch_id==2; data_nidles==0; pkt_nidles==1; data_size==pkt_len[2];});
+
+        fork
+            chnl_gens[0].start();
+            chnl_gens[1].start();
+            chnl_gens[2].start();
+        join
+        #10us;
+        this.idle_reg();
+    endtask
+
+ endclass
+
+ class mcdf_formatter_grant_test extends mcdf_base_test;
+    function new(string name = "mcdf_formatter_grant_test");
+        super.new(name);
+    endfunction
+
+    task do_reg;
+        bit[31:0] wr_val, rd_val;
+
+        wr_val = (3<<3)+(0<<1)+1;
+        this.write_reg(`SLV0_RW_ADDR, wr_val);
+        this.read_reg(`SLV0_RW_ADDR, rd_val);
+        void'(this.diff_value(wr_val, rd_val, $sformatf("SLV0_RW_formatter_grant")));
+
+        wr_val = (3<<3)+(1<<1)+1;
+        this.write_reg(`SLV1_RW_ADDR, wr_val);
+        this.read_reg(`SLV1_RW_ADDR, rd_val);
+        void'(this.diff_value(wr_val, rd_val, $sformatf("SLV1_RW_formatter_grant")));
+
+        wr_val = (3<<3)+(2<<1)+1;
+        this.write_reg(`SLV2_RW_ADDR, wr_val);
+        this.read_reg(`SLV2_RW_ADDR, rd_val);
+        void'(this.diff_value(wr_val, rd_val, $sformatf("SLV2_RW_formatter_grant")));
+
+        this.idle_reg();
+    endtask
+
+    task do_formatter;
+        void'(fmt_gen.randomize() with{fifo ==  SHORT_FIFO; bandwidth == LOW_WIDTH;});
+        this.fmt_gen.start();
+    endtask
+
+    task do_data();
+        int delay_cnt = 0;
+        int clk_cnt = 0;
+
+        void'(chnl_gens[0].randomize() with{ntrans==100;ch_id==0;data_nidles==0;pkt_nidles==1;data_size==32;});
+        void'(chnl_gens[1].randomize() with{ntrans==100;ch_id==1;data_nidles==0;pkt_nidles==1;data_size==32;});
+        void'(chnl_gens[2].randomize() with{ntrans==100;ch_id==2;data_nidles==0;pkt_nidles==1;data_size==32;});
+
+        fork
+            begin
+                fork
+                    chnl_gens[0].start();
+                    chnl_gens[1].start();
+                    chnl_gens[2].start();
+
+                    while(delay_cnt < 10) begin
+                        clk_cnt = 0;
+                        @(posedge fmt_vif.mon_ck.fmt_req);
+                        while(fmt_vif.mon_ck.fmt_grant != 1'b1) begin
+                            @(posedge fmt_vif.clk);
+                            clk_cnt++;
+                        end
+                        if(clk_cnt>=2)
+                            delay_cnt++;
+                    end
+                join_any
+                disable fork;
+            end
+        join
+        #20us;
+    endtask
  endclass
 endpackage
