@@ -35,7 +35,7 @@ module mcdf(
 );
 
   //-------------- register to slave_fifo / arbiter --------------//
-  wire [`PAC_LEN_WIDTH-1:0] slv0_pkglen_s;
+  wire [`PAC_LEN_WIDTH-1:0] slv0_pkglen_s; // signal
   wire [`PAC_LEN_WIDTH-1:0] slv1_pkglen_s;
   wire [`PAC_LEN_WIDTH-1:0] slv2_pkglen_s;
 

@@ -26,12 +26,12 @@ module arbiter(
   output a2s1_ack_o,
   output a2s2_ack_o,
   //connect with formater
-  input f2a_id_req_i,
+  input f2a_id_req_i, // request next channel id, if 1: restart arbiter, else 0: keep current id; 
   input f2a_ack_i,
   output a2f_val_o,
   output [1:0] a2f_id_o,
   output [31:0] a2f_data_o,
-  output [2:0] a2f_pkglen_sel_o
+  output [2:0] a2f_pkglen_sel_o // select
 );
 
   //////////////////////////////////////////////////////////////////////////////////////////////////

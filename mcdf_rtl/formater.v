@@ -21,18 +21,22 @@ module formater(
   output fmt_end_o
 );
 
-  reg [5:0] length_r;
+  // 1. Interal packet FIFO and receive/send counter.
   reg [31:0] fmt_fifo [0:31];
   reg [5:0] cnt_rec_r;
   reg [5:0] cnt_sen_r;
+  // 2. Per-channel 1-word temporary buffer and valid flags.
   reg [31:0] slv0_buffer_r;
   reg [31:0] slv1_buffer_r;
   reg [31:0] slv2_buffer_r;
-  reg [31:0] fmt_data_r;
-  reg [2:0] c_state, n_state;
   reg buffer0_val_r;
   reg buffer1_val_r;
   reg buffer2_val_r;
+  // 3. FSM current and next state.
+  reg [2:0] c_state, n_state;
+  // 4. Decoded length, output data, and FSM control signals.
+  reg [5:0] length_r;  
+  reg [31:0] fmt_data_r;
   reg fmt_end_r;
   reg fmt_start_r;
   reg fmt_req_r;
@@ -136,11 +140,11 @@ module formater(
   always @ (*)
   begin
     if (!rstn_i)
-      fmt_data_r <= 32'hffff_ffff;
+      fmt_data_r = 32'hffff_ffff;
     else if (fmt_send_r)
-      fmt_data_r <= fmt_fifo[cnt_sen_r];
+      fmt_data_r = fmt_fifo[cnt_sen_r];
     else
-      fmt_data_r <= 32'hffff_ffff;
+      fmt_data_r = 32'hffff_ffff;
   end
 
   //------------------------------FSM start------------------------------//
