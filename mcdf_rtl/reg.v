@@ -65,9 +65,9 @@ module ctrl_regs(
   always @ (posedge clk_i or negedge rstn_i) //write R&W register
   begin
     if (!rstn_i) begin
-      mem [`SLV0_RW_REG] = 32'h00000007;
-      mem [`SLV1_RW_REG] = 32'h00000007;
-      mem [`SLV2_RW_REG] = 32'h00000007;
+      mem [`SLV0_RW_REG] <= 32'h00000007;
+      mem [`SLV1_RW_REG] <= 32'h00000007;
+      mem [`SLV2_RW_REG] <= 32'h00000007;
     end
     else if (cmd_i == `WRITE) begin
       case(cmd_addr_i)
@@ -89,6 +89,7 @@ module ctrl_regs(
         `SLV0_R_ADDR:  cmd_data_reg <= mem[`SLV0_R_REG];
         `SLV1_R_ADDR:  cmd_data_reg <= mem[`SLV1_R_REG];
         `SLV2_R_ADDR:  cmd_data_reg <= mem[`SLV2_R_REG];
+        default: cmd_data_reg <= 32'b0;
       endcase
     end
 
