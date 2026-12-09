@@ -112,10 +112,64 @@ package mcdf_pkg;
     local int chnl_count[3];
     local virtual mcdf_intf intf;
     local mcdf_refmod refmod;
+    local virtual chnl_intf chnl_vifs[3];
     mailbox #(mon_data_t) chnl_mbs[3];
     mailbox #(fmt_trans) fmt_mb;
     mailbox #(reg_trans) reg_mb;
     mailbox #(fmt_trans) exp_mbs[3];
+
+    task do_channel_disable_check(int id);
+        forever begin
+            @(posedge intf.clk iff(intf.rstn===1'b1 && intf.mon_ck.chnl_en[id]===1'b0 && chnl_vifs[id].mon_ck.ch_valid===1'b1 && chnl_vifs[id].mon_ck.ch_ready===1'b1));
+            this.err_count++;
+            rpt_pkg::rpt_msg("[CHKERR]", $sformatf("ERROR! %0t channel[%0d] is disabled, but ch_ready is high when ch_valid is high", $time, id),rpt_pkg::ERROR,
+            rpt_pkg::TOP,
+            rpt_pkg::LOG);
+
+        end
+    endtask
+
+    task do_arbiter_priority_check();
+        bit req[3];
+        bit [1:0] prio[3];
+        bit [1:0] act_id, exp_id;
+        int min_prio;
+        int last_id = 2; 
+        forever begin
+             @(posedge intf.clk iff(intf.rstn===1'b1 && intf.mon_ck.f2a_id_req === 1'b1 && (intf.mon_ck.chnl_req[0]||intf.mon_ck.chnl_req[1]||intf.mon_ck.chnl_req[2]) ===1'b1));
+            foreach(req[i])begin
+                req[i] = intf.mon_ck.chnl_req[i];
+                prio[i] = intf.mon_ck.chnl_prio[i];
+            end
+
+            @(posedge intf.clk);
+            act_id = intf.mon_ck.a2f_id;
+
+            // choose the min_prio of all channel
+            min_prio = 3;
+            foreach(req[i])begin
+                if(req[i]&&prio[i]<min_prio)
+                    min_prio = prio[i];
+            end
+            
+            foreach(prio[k])begin
+                int idx = (last_id + 1 + k) % 3;
+                if(req[idx] && prio[idx] == min_prio)begin
+                    exp_id = idx;
+                    break;
+                end
+            end
+
+            if(act_id !== exp_id)begin
+                this.err_count++;
+                rpt_pkg::rpt_msg("[ARBERR]",$sformatf("ERROR! %0t arbiter check faild: exp_id=%0d, act_id=%0d (req=%0b%0b%0b ,prio=%0d,%0d,%0d)",$time, exp_id, act_id, req[0], req[1], req[2], prio[0], prio[1],prio[2]),
+                rpt_pkg::ERROR,
+                rpt_pkg::TOP,
+                rpt_pkg::LOG);
+            end
+            last_id = act_id;
+        end
+    endtask
 
     function new(string name="mcdf_checker");
       this.name = name;
@@ -133,19 +187,31 @@ package mcdf_pkg;
       foreach(this.chnl_count[i]) this.chnl_count[i] = 0;
     endfunction
 
-    function void set_interface(virtual mcdf_intf intf);
+    function void set_interface(virtual mcdf_intf intf, virtual chnl_intf chnl_vifs[3]);
       if(intf == null)
         $error("interface handle is NULL, please check if target interface has been intantiated");
       else
         this.intf = intf;
       this.refmod.set_interface(intf);
+
+      foreach(chnl_vifs[i]) begin
+        if(chnl_vifs[i] == null)
+            $error("chnl_vifs[%0d] is NULL", i);
+        else
+            this.chnl_vifs[i] = chnl_vifs[i];
+      end
     endfunction
 
     task run();
       fork
         this.do_compare();
-        this.refmod.run();
+        this.refmod.run(); 
+        this.do_channel_disable_check(0);
+        this.do_channel_disable_check(1);
+        this.do_channel_disable_check(2);
+        this.do_arbiter_priority_check();
       join
+
     endtask
 
     task do_compare();
@@ -312,7 +378,7 @@ package mcdf_pkg;
       this.env.chnl_agts[2].set_interface(ch2_vif);
       this.env.reg_agt.set_interface(reg_vif);
       this.env.fmt_agt.set_interface(fmt_vif);
-      this.env.chker.set_interface(mcdf_vif);
+      this.env.chker.set_interface(mcdf_vif, '{ch0_vif, ch1_vif, ch2_vif});
 
       this.fmt_vif = fmt_vif;
     endfunction
