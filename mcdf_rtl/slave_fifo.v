@@ -13,10 +13,10 @@ module slave_fifo (
 
   output reg [31:0] slvx_data_o, // Data Output ---->To Arbiter
   output reg slvx_val_o, // read acknowledge Keep to handshake with Arbiter ----> To Arbiter
-  output reg slvx_req_o // To Arbiter.
+  output reg slvx_req_o,// To Arbiter.
 
   output [5:0] margin_o, // Data margin ---->To Registers
-  output reg chx_ready_o, // Ready to accept data ---->To outside
+  output reg chx_ready_o // Ready to accept data ---->To outside
 );
 
   //------------------------------Internal variables------------------------------//

@@ -60,8 +60,15 @@ interface mcdf_intf(input clk, input rstn);
   // USER TODO
   // To define those signals which do not exsit in
   // reg_if, chnl_if, arb_if or fmt_if
+  logic chnl_en[3];
+  logic chnl_req[3];
+  logic [1:0] chnl_prio[3];
+  logic f2a_id_req;
+  logic [1:0] a2f_id;
+
   clocking mon_ck @(posedge clk);
     default input #1ns output #1ns;
+    input chnl_en, chnl_req, chnl_prio, f2a_id_req,a2f_id;
   endclocking
 endinterface
 
@@ -122,6 +129,19 @@ module tb;
   arb_intf  arb_if(.*);
   fmt_intf  fmt_if(.*);
   mcdf_intf mcdf_if(.*);
+
+  assign mcdf_if.chnl_en[0] = dut.slv0_en_s;
+  assign mcdf_if.chnl_en[1] = dut.slv1_en_s;
+  assign mcdf_if.chnl_en[2] = dut.slv2_en_s;
+
+  assign mcdf_if.chnl_req[0] = dut.slv0_req_s;
+  assign mcdf_if.chnl_req[1] = dut.slv1_req_s;
+  assign mcdf_if.chnl_req[2] = dut.slv2_req_s;
+  assign mcdf_if.chnl_prio[0] = dut.slv0_prio_s;
+  assign mcdf_if.chnl_prio[1] = dut.slv1_prio_s;
+  assign mcdf_if.chnl_prio[2] = dut.slv2_prio_s;
+  assign mcdf_if.f2a_id_req = dut.f2a_id_req_s;
+  assign mcdf_if.a2f_id = dut.a2f_id_s;
 
   mcdf_data_consistence_basic_test t1;
   // newly increased
