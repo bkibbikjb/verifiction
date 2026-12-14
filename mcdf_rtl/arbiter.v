@@ -39,84 +39,86 @@ module arbiter(
   reg [1:0] a2f_id_r;
   reg [31:0] a2f_data_r;
   reg [1:0] id_sel_r;
+  reg [1:0] last_id_r;
+  reg [1:0] next_id;
+  reg [2:0] next_pkglen;
   reg [2:0] a2f_pkglen_sel_r;
 
-  always @ (posedge clk_i or negedge rstn_i)
-  begin : CHANEL_SELECT
-    if (!rstn_i)
-      id_sel_r = 2'b11;
-    else if (f2a_id_req_i)
-      case ({slv2_req_i, slv1_req_i, slv0_req_i})
-        3'b001: begin
-          id_sel_r <= 2'b00;
-          a2f_pkglen_sel_r = slv0_pkglen_i;
+  wire [2:0] eff_prio0 = slv0_req_i ? {1'b0, slv0_prio_i}: 3'd4;
+  wire [2:0] eff_prio1 = slv1_req_i ? {1'b0, slv1_prio_i}: 3'd4;
+  wire [2:0] eff_prio2 = slv2_req_i ? {1'b0, slv2_prio_i}: 3'd4;
+
+  // To choose the min_prio, compare one by one.
+  wire [2:0] min_01 = (eff_prio0 <= eff_prio1) ? eff_prio0 : eff_prio1;
+  wire [2:0] min_prio = (min_01 <= eff_prio2) ? min_01 : eff_prio2;
+  // To choose every channel candidata.
+  wire cand0 = slv0_req_i &&  (eff_prio0 == min_prio);
+  wire cand1 = slv1_req_i &&  (eff_prio1 == min_prio);
+  wire cand2 = slv2_req_i &&  (eff_prio2 == min_prio);
+
+  always @ (*) begin
+    next_id = 2'b11;
+    next_pkglen = 3'b111;
+    case(last_id_r)
+        2'b00: begin
+            if(cand1) begin
+                next_id = 2'b01;
+                next_pkglen = slv1_pkglen_i;
+            end
+            else if(cand2)begin
+                next_id = 2'b10;
+                next_pkglen = slv2_pkglen_i;
+            end
+            else if(cand0) begin
+                next_id = 2'b00;
+                next_pkglen = slv0_pkglen_i;
+            end
         end
-        3'b010: begin
-          id_sel_r <= 2'b01;
-          a2f_pkglen_sel_r = slv1_pkglen_i;
+        2'b01: begin
+            if(cand2) begin
+                next_id = 2'b10;
+                next_pkglen = slv2_pkglen_i;
+            end
+            else if(cand0) begin
+                next_id = 2'b00;
+                next_pkglen = slv0_pkglen_i;
+            end
+            else if(cand1) begin
+                next_id = 2'b01;
+                next_pkglen = slv1_pkglen_i;
+            end
         end
-        3'b011: begin
-          if (slv1_prio_i >= slv0_prio_i) begin
-            id_sel_r <= 2'b00;
-            a2f_pkglen_sel_r = slv0_pkglen_i;
-          end
-          else begin
-            id_sel_r <= 2'b01;
-            a2f_pkglen_sel_r = slv1_pkglen_i;
-          end
+        default:begin
+            if(cand0)begin
+                next_id = 2'b00;
+                next_pkglen = slv0_pkglen_i;
+            end
+            else if(cand1)begin
+                next_id = 2'b01;
+                next_pkglen = slv1_pkglen_i;
+            end
+            else if(cand2)begin
+                next_id = 2'b10;
+                next_pkglen = slv2_pkglen_i;
+            end
         end
-        3'b100: begin
-          id_sel_r <= 2'b10;
-          a2f_pkglen_sel_r = slv2_pkglen_i;
-        end
-        3'b101: begin
-          if (slv2_prio_i >= slv0_prio_i) begin
-            id_sel_r <= 2'b00;
-            a2f_pkglen_sel_r = slv0_pkglen_i;
-          end
-          else begin
-            id_sel_r <= 2'b10;
-            a2f_pkglen_sel_r = slv2_pkglen_i;
-          end
-        end
-        3'b110: begin
-          if (slv2_prio_i >= slv1_prio_i) begin
-            id_sel_r <= 2'b01;
-            a2f_pkglen_sel_r = slv1_pkglen_i;
-          end
-          else begin
-            id_sel_r <= 2'b10;
-            a2f_pkglen_sel_r = slv2_pkglen_i;
-          end
-        end
-        3'b111: begin
-          if (slv2_prio_i >= slv0_prio_i && slv1_prio_i >= slv0_prio_i) begin
-            id_sel_r <= 2'b00;
-            a2f_pkglen_sel_r = slv0_pkglen_i;
-          end //priority 0>1 && 0>2
-          if (slv2_prio_i >= slv0_prio_i && slv1_prio_i < slv0_prio_i) begin
-            id_sel_r <= 2'b01; //priority 1>0>2
-            a2f_pkglen_sel_r = slv1_pkglen_i;
-          end
-          if (slv2_prio_i < slv0_prio_i && slv2_prio_i >= slv1_prio_i) begin
-            id_sel_r <= 2'b01; //priority 1>2>0
-            a2f_pkglen_sel_r = slv1_pkglen_i;
-          end
-          if (slv2_prio_i < slv0_prio_i && slv2_prio_i < slv1_prio_i) begin
-            id_sel_r <= 2'b10; //priority 2>0 && 2>1
-            a2f_pkglen_sel_r = slv2_pkglen_i;
-          end
-        end
-        default: begin
-          id_sel_r <= 2'b11;
-          a2f_pkglen_sel_r = 3'b111;
-        end
-      endcase
-    else begin
-      id_sel_r <= id_sel_r;
-      a2f_pkglen_sel_r <= a2f_pkglen_sel_r;
-    end
+    endcase
   end
+
+  always @ (posedge clk_i or negedge rstn_i)
+    begin: channel_select_polling
+        if(!rstn_i)begin
+            id_sel_r <= 2'b11;
+            a2f_pkglen_sel_r <= 3'b111;
+            last_id_r <= 2'b10;
+        end
+        else if(f2a_id_req_i)begin
+            id_sel_r <= next_id;
+            a2f_pkglen_sel_r <= next_pkglen;
+            if(next_id != 2'b11)
+                last_id_r <= next_id;
+        end
+    end
 
   //////////////////////////////////////////////////////////////////////////////////////////////////
   always @(id_sel_r or slv0_data_i or slv1_data_i or slv2_data_i or slv0_val_i or slv1_val_i or slv2_val_i)
